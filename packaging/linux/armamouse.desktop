@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ArmaMouse
+GenericName=Mouse Configuration Utility
+Comment=Configure Kreo ARMA sensor, polling rate, buttons, and macros
+Exec=armamouse
+Icon=armamouse
+Terminal=false
+Categories=Utility;HardwareSettings;Settings;
+Keywords=mouse;dpi;polling;kreo;arma;gaming;
+StartupWMClass=armamouse

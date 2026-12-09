@@ -1,0 +1,6 @@
+# Grant logged-in desktop users access to Kreo ARMA HID interfaces.
+# Must be numbered before 73-seat-late.rules so systemd's uaccess builtin applies.
+# Wired mode (VID 0x3554, PID 0xF511)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f511", TAG+="uaccess"
+# 2.4 GHz wireless receiver (VID 0x3554, PID 0xF512)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="f512", TAG+="uaccess"

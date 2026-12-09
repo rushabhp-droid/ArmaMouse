@@ -1,0 +1,54 @@
+# Maintainer: ArmaMouse Contributors
+pkgname=armamouse
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Desktop configurator for Kreo ARMA gaming mice (Wayland/X11, Iced)'
+arch=('x86_64' 'aarch64')
+url='https://kreo-tech.com/products/arma-black-ultralight-gaming-mouse'
+license=('custom')
+depends=('gcc-libs' 'glibc' 'libxkbcommon')
+makedepends=('cargo')
+optdepends=(
+    'wayland: native Wayland desktop support'
+    'vulkan-icd-loader: GPU-accelerated wgpu rendering'
+    'libx11: X11 fallback support'
+)
+options=('!lto')
+install="$pkgname.install"
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-stable}"
+    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    local host_target
+    host_target="$(rustc -vV | sed -n 's/host: //p')"
+    cargo fetch --locked --offline --target "$host_target" 2>/dev/null \
+        || cargo fetch --locked --target "$host_target"
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-stable}"
+    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-stable}"
+    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    export CARGO_TARGET_DIR=target
+    cargo test --frozen
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 "udev/70-armamouse.rules" "$pkgdir/usr/lib/udev/rules.d/70-armamouse.rules"
+    install -Dm644 "packaging/linux/armamouse.desktop" "$pkgdir/usr/share/applications/armamouse.desktop"
+    install -Dm644 "packaging/linux/armamouse.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/armamouse.svg"
+    install -Dm644 "README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
