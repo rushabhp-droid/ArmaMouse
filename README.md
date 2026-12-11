@@ -2,11 +2,18 @@
 
 ArmaMouse is a Rust desktop rewrite of `OfficialBinaries/Kreo ARMA.exe`, built with Iced.
 
-It supports local 4-profile workspaces, macro recording/editing, USB HID interface discovery (`0x3554:0xF511` wired / `0x3554:0xF512` wireless, control interface 1 / Col05), and bidirectional hardware synchronization for sensor, button, status, profile slot, and factory reset commands.
+It supports 4 local profile slots plus a customizable **Gaming Preset** (defaulting to low-latency PAW3395 settings: `8000 Hz` polling rate, `[800, 1600, 3200, 6400, 16000, 26000]` DPI with stage 2 / `1600` active, `0.7mm` lift-off distance, level-`0` debounce, motion sync / angle snapping / ripple control disabled, and standard 6-button bindings—editable in-app or via `[gaming_preset]` in `config.toml`), macro recording/editing, USB HID interface discovery (`0x3554:0xF511` wired / `0x3554:0xF512` wireless, control interface 1 / Col05), and bidirectional hardware synchronization for sensor, button, status, profile slot, and factory reset commands.
 
 ## Run locally
 
-With Rust and Cargo installed, run `cargo run --locked` from the repository root (or `cargo run --locked -- --devices` to list detected ARMA control interfaces). The UI uses Iced with native Wayland (`wayland`) and X11 (`x11`) support, GPU-accelerated rendering via `wgpu`, and a `tiny-skia` software fallback.
+With Rust and Cargo installed, run `cargo run --locked` from the repository root. The UI uses Iced with native Wayland (`wayland`) and X11 (`x11`) support, GPU-accelerated rendering via `wgpu`, a `tiny-skia` software fallback, an embedded Kreo ARMA window icon (`packaging/linux/armamouse.png`), and Linux desktop integration (`application_id = "armamouse"`, matching `packaging/linux/armamouse.desktop`).
+
+CLI flags:
+
+- `--devices`: list detected ARMA control interfaces and exit.
+- `--config <path>`: load configuration from `<path>` (overrides `ARMAMOUSE_CONFIG` and default config paths).
+- `--print-default-config`: print the bundled default `config.toml` template to stdout.
+- `-h`, `--help`: print CLI usage information.
 
 Run `cargo test --locked`, `cargo fmt --check`, and `cargo clippy --locked --all-targets` to verify changes.
 
@@ -18,7 +25,72 @@ Generate Linux packages using the distro build script (currently supporting Arch
 ./scripts/build-packages.sh --distro arch
 ```
 
-Built packages are written to `dist/arch/` (install on Arch Linux / CachyOS with `sudo pacman -U dist/arch/armamouse-*.pkg.tar.zst`, which also installs the udev rule, desktop entry, and icon). Pass `--list` to view supported distro targets.
+Supported script options: `-d`/`--distro <name>` (repeatable or comma-separated), `-a`/`--all` (default), `-l`/`--list`, `-o`/`--output-dir <dir>` (default: `./dist`), `--skip-checks` (`makepkg --nocheck`), and `-h`/`--help`.
+
+Built Arch packages are written to `dist/arch/` (install on Arch Linux / CachyOS with `sudo pacman -U dist/arch/armamouse-*.pkg.tar.zst`, which also installs `udev/70-armamouse.rules`, `armamouse.desktop`, the `armamouse` icon, `README.md`, and `config.example.toml`).
+
+### Configuration (`config.toml`)
+
+Every application, window, theme, profile, Gaming Preset, and macro setting can be customized declaratively via `config.toml`. Resolution order:
+
+1. `--config <path>` (if passed)
+2. `ARMAMOUSE_CONFIG` environment variable (if non-empty)
+3. Layered merge of `/etc/armamouse/config.toml` (system-wide / NixOS config) followed by `~/.config/ArmaMouse/config.toml` (user overrides, deep-merged on top of system config; respects `$XDG_CONFIG_HOME` on Linux)
+
+Generate a starter configuration file with:
+
+```bash
+mkdir -p ~/.config/ArmaMouse
+armamouse --print-default-config > ~/.config/ArmaMouse/config.toml
+```
+
+See [packaging/linux/config.example.toml](packaging/linux/config.example.toml) for all supported sections and keys (`[app]`, `[window]`, `[theme]`, `[profiles.1]`..`[profiles.4]`, `[gaming_preset]`, and `[macros]`).
+
+### NixOS / Nix Flake
+
+The flake supports `x86_64-linux` and `aarch64-linux` and exports `packages.{armamouse,default}`, `apps.{armamouse,default}`, `overlays.default`, `nixosModules.{armamouse,default}`, `homeManagerModules.{armamouse,default}`, `devShells.default`, `checks.armamouse`, and `formatter`.
+
+Both `nixosModules.default` and `homeManagerModules.default` expose `programs.armamouse.enable`, `programs.armamouse.package`, and `programs.armamouse.settings`:
+
+```nix
+{
+  inputs.armamouse.url = "path:/path/to/ArmaMouse"; # or github:<owner>/ArmaMouse
+
+  outputs = { nixpkgs, armamouse, ... }: {
+    nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        armamouse.nixosModules.default
+        {
+          programs.armamouse = {
+            enable = true;
+            # package = armamouse.packages.x86_64-linux.armamouse; # optional override
+            settings = {
+              app = {
+                start_page = "sensor";
+                active_profile = "gaming";
+                auto_apply_on_connect = true;
+              };
+              gaming_preset = {
+                rate_hz = 1000;
+                dpi = [ 800 1600 3200 6400 16000 26000 ];
+                active_stage = 2;
+                lift_off = "0.7mm";
+                debounce = 0;
+                motion_sync = false;
+                angle_snapping = false;
+                ripple_control = false;
+              };
+            };
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+On NixOS, `programs.armamouse.enable` installs the package and udev rules and writes `settings` to `/etc/armamouse/config.toml`. On Home Manager, `armamouse.homeManagerModules.default` installs the package and writes `settings` to `~/.config/ArmaMouse/config.toml`. You can also run or install the package directly (`nix run path:.` or `nix profile install path:.`), or enter a development shell with `nix develop path:.`. Note: when referencing a local Git checkout with `git+file:` or `.`, ensure new/modified files are tracked in Git (`git add`), or use `path:.`.
 
 ### Linux hidraw permissions
 

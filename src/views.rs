@@ -1,32 +1,81 @@
 use super::{Filter, Message, Page, Panel};
 use armamouse::{
+    config::ThemePalette,
     profile::{ButtonAction, LiftOff},
     sensor::{DEBOUNCE_MAX_INDEX, REPORT_RATES, ReportRate},
 };
 use iced::widget::{
-    Space, button, column, container, pick_list, row, rule, scrollable, text, text_input,
+    Space, button, column, container, image, pick_list, row, rule, scrollable, text, text_input,
 };
-use iced::{Alignment, Background, Border, Color, Element, Fill, FillPortion, Font, Shadow, Theme};
+use iced::{Alignment, Background, Border, Color, Element, Fill, FillPortion, Font, Shadow};
 use std::fmt::Display;
+use std::sync::OnceLock;
 
-const BG_CANVAS: Color = Color::from_rgb8(0x0f, 0x14, 0x1a);
-const BG_HEADER: Color = Color::from_rgb8(0x0a, 0x0e, 0x15);
-const BG_CARD: Color = Color::from_rgb8(0x18, 0x1c, 0x23);
-const BG_SURFACE: Color = Color::from_rgb8(0x1c, 0x20, 0x27);
-const BG_SURFACE_HOVER: Color = Color::from_rgb8(0x26, 0x2a, 0x32);
-const BG_MINT_WASH: Color = Color::from_rgb8(0x16, 0x2b, 0x28);
-const BG_DANGER_WASH: Color = Color::from_rgb8(0x3a, 0x18, 0x1d);
+const KREO_ICON_PNG: &[u8] = include_bytes!("../packaging/linux/armamouse.png");
 
-const BORDER_SUBTLE: Color = Color::from_rgb8(0x26, 0x2f, 0x3c);
-const BORDER_STRONG: Color = Color::from_rgb8(0x35, 0x41, 0x52);
-const BORDER_DANGER: Color = Color::from_rgb8(0x7c, 0x2d, 0x36);
+fn kreo_logo_handle() -> image::Handle {
+    static HANDLE: OnceLock<image::Handle> = OnceLock::new();
+    HANDLE
+        .get_or_init(|| image::Handle::from_bytes(KREO_ICON_PNG))
+        .clone()
+}
 
-const MINT: Color = Color::from_rgb8(0x5c, 0xe0, 0xb8);
-const ON_MINT: Color = Color::from_rgb8(0x00, 0x38, 0x2a);
-const TEXT_PRIMARY: Color = Color::from_rgb8(0xdf, 0xe2, 0xec);
-const TEXT_MUTED: Color = Color::from_rgb8(0x8e, 0x9b, 0xae);
-const TEXT_WARNING: Color = Color::from_rgb8(0xff, 0xbd, 0x73);
-const TEXT_DANGER: Color = Color::from_rgb8(0xff, 0xb4, 0xab);
+#[derive(Clone, Copy)]
+struct Colors {
+    canvas: Color,
+    header: Color,
+    card: Color,
+    surface: Color,
+    surface_hover: Color,
+    primary_wash: Color,
+    danger_wash: Color,
+    danger_hover: Color,
+    danger_pressed: Color,
+    border_subtle: Color,
+    border_strong: Color,
+    border_danger: Color,
+    mint: Color,
+    mint_hover: Color,
+    mint_pressed: Color,
+    mint_disabled: Color,
+    on_mint: Color,
+    text_primary: Color,
+    text_muted: Color,
+    text_warning: Color,
+    text_danger: Color,
+    warning_wash: Color,
+    selection: Color,
+}
+
+impl Colors {
+    fn from_palette(p: &ThemePalette) -> Self {
+        Self {
+            canvas: p.background.to_iced(),
+            header: p.header.to_iced(),
+            card: p.card.to_iced(),
+            surface: p.surface.to_iced(),
+            surface_hover: p.surface_hover.to_iced(),
+            primary_wash: p.primary_wash.to_iced(),
+            danger_wash: p.danger_wash.to_iced(),
+            danger_hover: p.danger_wash.scaled(1.25),
+            danger_pressed: p.danger_wash.scaled(0.8),
+            border_subtle: p.border_subtle.to_iced(),
+            border_strong: p.border_strong.to_iced(),
+            border_danger: p.border_danger.to_iced(),
+            mint: p.primary.to_iced(),
+            mint_hover: p.primary.scaled(1.12),
+            mint_pressed: p.primary.scaled(0.86),
+            mint_disabled: p.primary.mix(p.card, 0.72),
+            on_mint: p.on_primary.to_iced(),
+            text_primary: p.text.to_iced(),
+            text_muted: p.text_muted.to_iced(),
+            text_warning: p.warning.to_iced(),
+            text_danger: p.danger.to_iced(),
+            warning_wash: p.warning.mix(p.background, 0.85),
+            selection: p.primary.mix(p.surface, 0.65),
+        }
+    }
+}
 
 const BOLD: Font = Font {
     weight: iced::font::Weight::Bold,
@@ -38,7 +87,7 @@ const SEMIBOLD: Font = Font {
     ..Font::DEFAULT
 };
 
-fn box_style(background: Color, border_color: Color, radius: f32) -> container::Style {
+fn box_style(c: Colors, background: Color, border_color: Color, radius: f32) -> container::Style {
     container::Style {
         background: Some(Background::Color(background)),
         border: Border {
@@ -47,36 +96,36 @@ fn box_style(background: Color, border_color: Color, radius: f32) -> container::
             radius: radius.into(),
         },
         shadow: Shadow::default(),
-        text_color: Some(TEXT_PRIMARY),
+        text_color: Some(c.text_primary),
         snap: true,
     }
 }
 
-fn card<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+fn card<'a>(c: Colors, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(content)
         .width(Fill)
         .padding(20)
-        .style(|_| box_style(BG_CARD, BORDER_SUBTLE, 12.0))
+        .style(move |_| box_style(c, c.card, c.border_subtle, 12.0))
         .into()
 }
 
-fn chip_badge<'a>(label: impl Into<String>, accented: bool) -> Element<'a, Message> {
+fn chip_badge<'a>(c: Colors, label: impl Into<String>, accented: bool) -> Element<'a, Message> {
     let label = label.into();
     let (bg, border, fg) = if accented {
-        (BG_MINT_WASH, MINT, MINT)
+        (c.primary_wash, c.mint, c.mint)
     } else {
-        (BG_SURFACE, BORDER_SUBTLE, TEXT_MUTED)
+        (c.surface, c.border_subtle, c.text_muted)
     };
     container(text(label).size(12).color(fg).font(SEMIBOLD))
         .padding([4, 10])
-        .style(move |_| box_style(bg, border, 999.0))
+        .style(move |_| box_style(c, bg, border, 999.0))
         .into()
 }
 
-fn hairline<'a>() -> Element<'a, Message> {
+fn hairline<'a>(c: Colors) -> Element<'a, Message> {
     container(rule::horizontal(1))
-        .style(|_| container::Style {
-            background: Some(Background::Color(BORDER_SUBTLE)),
+        .style(move |_| container::Style {
+            background: Some(Background::Color(c.border_subtle)),
             ..Default::default()
         })
         .height(1)
@@ -84,17 +133,22 @@ fn hairline<'a>() -> Element<'a, Message> {
         .into()
 }
 
-fn pill_button_style(selected: bool, status: button::Status, primary_fill: bool) -> button::Style {
+fn pill_button_style(
+    c: Colors,
+    selected: bool,
+    status: button::Status,
+    primary_fill: bool,
+) -> button::Style {
     if primary_fill {
         let bg = match status {
-            button::Status::Hovered => Color::from_rgb8(0x73, 0xed, 0xc7),
-            button::Status::Pressed => Color::from_rgb8(0x4b, 0xc9, 0xa2),
-            button::Status::Disabled => Color::from_rgb8(0x28, 0x45, 0x3c),
-            button::Status::Active => MINT,
+            button::Status::Hovered => c.mint_hover,
+            button::Status::Pressed => c.mint_pressed,
+            button::Status::Disabled => c.mint_disabled,
+            button::Status::Active => c.mint,
         };
         return button::Style {
             background: Some(Background::Color(bg)),
-            text_color: ON_MINT,
+            text_color: c.on_mint,
             border: Border {
                 color: bg,
                 width: 1.0,
@@ -106,11 +160,11 @@ fn pill_button_style(selected: bool, status: button::Status, primary_fill: bool)
     }
 
     let (bg, border, fg) = match (selected, status) {
-        (true, _) => (BG_MINT_WASH, MINT, MINT),
-        (false, button::Status::Hovered) => (BG_SURFACE_HOVER, BORDER_STRONG, TEXT_PRIMARY),
-        (false, button::Status::Pressed) => (BG_CARD, BORDER_STRONG, TEXT_PRIMARY),
-        (false, button::Status::Disabled) => (BG_CARD, BORDER_SUBTLE, TEXT_MUTED),
-        (false, button::Status::Active) => (BG_SURFACE, BORDER_SUBTLE, TEXT_PRIMARY),
+        (true, _) => (c.primary_wash, c.mint, c.mint),
+        (false, button::Status::Hovered) => (c.surface_hover, c.border_strong, c.text_primary),
+        (false, button::Status::Pressed) => (c.card, c.border_strong, c.text_primary),
+        (false, button::Status::Disabled) => (c.card, c.border_subtle, c.text_muted),
+        (false, button::Status::Active) => (c.surface, c.border_subtle, c.text_primary),
     };
     button::Style {
         background: Some(Background::Color(bg)),
@@ -125,17 +179,17 @@ fn pill_button_style(selected: bool, status: button::Status, primary_fill: bool)
     }
 }
 
-fn danger_button_style(status: button::Status) -> button::Style {
+fn danger_button_style(c: Colors, status: button::Status) -> button::Style {
     let bg = match status {
-        button::Status::Hovered => Color::from_rgb8(0x4e, 0x1e, 0x25),
-        button::Status::Pressed => Color::from_rgb8(0x2e, 0x12, 0x16),
-        _ => BG_DANGER_WASH,
+        button::Status::Hovered => c.danger_hover,
+        button::Status::Pressed => c.danger_pressed,
+        _ => c.danger_wash,
     };
     button::Style {
         background: Some(Background::Color(bg)),
-        text_color: TEXT_DANGER,
+        text_color: c.text_danger,
         border: Border {
-            color: BORDER_DANGER,
+            color: c.border_danger,
             width: 1.0,
             radius: 8.0.into(),
         },
@@ -144,10 +198,10 @@ fn danger_button_style(status: button::Status) -> button::Style {
     }
 }
 
-fn nav_tab<'a>(label: &'static str, selected: bool, page: Page) -> Element<'a, Message> {
+fn nav_tab<'a>(c: Colors, label: &'static str, selected: bool, page: Page) -> Element<'a, Message> {
     let indicator = container(Space::new().height(2).width(28)).style(move |_| container::Style {
         background: Some(Background::Color(if selected {
-            MINT
+            c.mint
         } else {
             Color::TRANSPARENT
         })),
@@ -158,7 +212,11 @@ fn nav_tab<'a>(label: &'static str, selected: bool, page: Page) -> Element<'a, M
             text(label)
                 .size(15)
                 .font(if selected { SEMIBOLD } else { Font::DEFAULT })
-                .color(if selected { TEXT_PRIMARY } else { TEXT_MUTED }),
+                .color(if selected {
+                    c.text_primary
+                } else {
+                    c.text_muted
+                }),
             indicator,
         ]
         .spacing(5)
@@ -167,14 +225,14 @@ fn nav_tab<'a>(label: &'static str, selected: bool, page: Page) -> Element<'a, M
     )
     .width(88)
     .padding([8, 10])
-    .style(|_, status| {
+    .style(move |_, status| {
         let bg = match status {
-            button::Status::Hovered => Some(Background::Color(BG_SURFACE)),
+            button::Status::Hovered => Some(Background::Color(c.surface)),
             _ => None,
         };
         button::Style {
             background: bg,
-            text_color: TEXT_PRIMARY,
+            text_color: c.text_primary,
             border: Border {
                 radius: 8.0.into(),
                 ..Default::default()
@@ -187,7 +245,7 @@ fn nav_tab<'a>(label: &'static str, selected: bool, page: Page) -> Element<'a, M
     .into()
 }
 
-fn rate_option_button<'a>(rate: ReportRate, selected: bool) -> Element<'a, Message> {
+fn rate_option_button<'a>(c: Colors, rate: ReportRate, selected: bool) -> Element<'a, Message> {
     button(
         container(text(format!("{} Hz", rate.hz)).size(14).font(if selected {
             SEMIBOLD
@@ -199,42 +257,42 @@ fn rate_option_button<'a>(rate: ReportRate, selected: bool) -> Element<'a, Messa
     )
     .width(Fill)
     .padding([9, 8])
-    .style(move |_, status| pill_button_style(selected, status, false))
+    .style(move |_, status| pill_button_style(c, selected, status, false))
     .on_press(Message::Rate(rate))
     .into()
 }
 
-fn surface_input_style(_theme: &Theme, status: text_input::Status) -> text_input::Style {
+fn surface_input_style(c: Colors, status: text_input::Status) -> text_input::Style {
     let border_color = match status {
-        text_input::Status::Focused { .. } => MINT,
-        text_input::Status::Hovered => BORDER_STRONG,
-        _ => BORDER_SUBTLE,
+        text_input::Status::Focused { .. } => c.mint,
+        text_input::Status::Hovered => c.border_strong,
+        _ => c.border_subtle,
     };
     text_input::Style {
-        background: Background::Color(BG_SURFACE),
+        background: Background::Color(c.surface),
         border: Border {
             color: border_color,
             width: 1.0,
             radius: 8.0.into(),
         },
-        icon: TEXT_MUTED,
-        placeholder: TEXT_MUTED,
-        value: TEXT_PRIMARY,
-        selection: Color::from_rgb8(0x21, 0x4f, 0x43),
+        icon: c.text_muted,
+        placeholder: c.text_muted,
+        value: c.text_primary,
+        selection: c.selection,
     }
 }
 
-fn surface_pick_style(_theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+fn surface_pick_style(c: Colors, status: pick_list::Status) -> pick_list::Style {
     let border_color = match status {
-        pick_list::Status::Opened { .. } => MINT,
-        pick_list::Status::Hovered => BORDER_STRONG,
-        pick_list::Status::Active => BORDER_SUBTLE,
+        pick_list::Status::Opened { .. } => c.mint,
+        pick_list::Status::Hovered => c.border_strong,
+        pick_list::Status::Active => c.border_subtle,
     };
     pick_list::Style {
-        text_color: TEXT_PRIMARY,
-        placeholder_color: TEXT_MUTED,
-        handle_color: TEXT_MUTED,
-        background: Background::Color(BG_SURFACE),
+        text_color: c.text_primary,
+        placeholder_color: c.text_muted,
+        handle_color: c.text_muted,
+        background: Background::Color(c.surface),
         border: Border {
             color: border_color,
             width: 1.0,
@@ -244,15 +302,16 @@ fn surface_pick_style(_theme: &Theme, status: pick_list::Status) -> pick_list::S
 }
 
 pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
-    let brand_badge = container(text("A").size(16).font(BOLD).color(MINT))
-        .padding([6, 11])
-        .style(|_| box_style(BG_MINT_WASH, BORDER_STRONG, 8.0));
+    let c = Colors::from_palette(&p.config.theme);
+    let brand_badge = container(image(kreo_logo_handle()).width(34).height(34))
+        .padding(3)
+        .style(move |_| box_style(c, c.surface, c.border_strong, 8.0));
 
     let brand = row![
         brand_badge,
         column![
-            text("ArmaMouse").size(20).font(BOLD).color(TEXT_PRIMARY),
-            text("Kreo ARMA Control Suite").size(12).color(TEXT_MUTED),
+            text("ArmaMouse").size(20).font(BOLD).color(c.text_primary),
+            text("Kreo ARMA Control Suite").size(12).color(c.text_muted),
         ]
         .spacing(1),
     ]
@@ -266,7 +325,7 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
         (Page::Macros, "Macros"),
         (Page::Device, "Device"),
     ] {
-        tabs = tabs.push(nav_tab(label, p.page == page, page));
+        tabs = tabs.push(nav_tab(c, label, p.page == page, page));
     }
 
     let (conn_label, conn_online) = match (&p.device, &p.device_status) {
@@ -291,18 +350,19 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
 
     let status_dot = container(Space::new().width(8).height(8)).style(move |_| {
         box_style(
-            if conn_online { MINT } else { TEXT_DANGER },
-            if conn_online { MINT } else { TEXT_DANGER },
+            c,
+            if conn_online { c.mint } else { c.text_danger },
+            if conn_online { c.mint } else { c.text_danger },
             999.0,
         )
     });
     let conn_pill = container(
-        row![status_dot, text(conn_label).size(13).color(TEXT_PRIMARY)]
+        row![status_dot, text(conn_label).size(13).color(c.text_primary)]
             .spacing(8)
             .align_y(Alignment::Center),
     )
     .padding([6, 12])
-    .style(|_| box_style(BG_CARD, BORDER_SUBTLE, 999.0));
+    .style(move |_| box_style(c, c.card, c.border_subtle, 999.0));
 
     let header = container(
         row![
@@ -315,10 +375,10 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
     )
     .width(Fill)
     .padding([12, 24])
-    .style(|_| container::Style {
-        background: Some(Background::Color(BG_HEADER)),
+    .style(move |_| container::Style {
+        background: Some(Background::Color(c.header)),
         border: Border {
-            color: BORDER_SUBTLE,
+            color: c.border_subtle,
             width: 0.0,
             radius: 0.0.into(),
         },
@@ -326,12 +386,24 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
     });
 
     let mut content = column![].spacing(18);
+    if let Some(error) = &p.config_error {
+        content = content.push(
+            container(
+                text(format!("Config warning: {error}"))
+                    .size(14)
+                    .color(c.text_warning),
+            )
+            .width(Fill)
+            .padding([10, 14])
+            .style(move |_| box_style(c, c.warning_wash, c.text_warning, 8.0)),
+        );
+    }
     if let Some(error) = &p.save_error {
         content = content.push(
-            container(text(error).size(14).color(TEXT_WARNING))
+            container(text(error).size(14).color(c.text_warning))
                 .width(Fill)
                 .padding([10, 14])
-                .style(|_| box_style(Color::from_rgb8(0x2b, 0x21, 0x16), TEXT_WARNING, 8.0)),
+                .style(move |_| box_style(c, c.warning_wash, c.text_warning, 8.0)),
         );
     }
 
@@ -351,7 +423,7 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
                 )
                 .width(34)
                 .padding([7, 0])
-                .style(move |_, status| pill_button_style(selected, status, false))
+                .style(move |_, status| pill_button_style(c, selected, status, false))
                 .on_press(Message::SwitchProfile(i)),
             );
         }
@@ -363,17 +435,17 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
                     .font(if gaming_selected { BOLD } else { SEMIBOLD }),
             )
             .padding([7, 12])
-            .style(move |_, status| pill_button_style(gaming_selected, status, false))
+            .style(move |_, status| pill_button_style(c, gaming_selected, status, false))
             .on_press(Message::SelectGamingPreset),
         );
         let slot_strip = container(slot_group)
             .padding(4)
-            .style(|_| box_style(BG_HEADER, BORDER_SUBTLE, 10.0));
+            .style(move |_| box_style(c, c.header, c.border_subtle, 10.0));
 
         let preset_action_btn = if p.workspace.gaming_active {
             button(text("Reset Defaults").size(13).font(SEMIBOLD))
                 .padding([8, 14])
-                .style(|_, status| pill_button_style(false, status, false))
+                .style(move |_, status| pill_button_style(c, false, status, false))
                 .on_press(Message::ResetGamingPreset)
         } else {
             let matches_gaming = *p.profile() == p.workspace.gaming_preset;
@@ -387,7 +459,7 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
                 .font(SEMIBOLD),
             )
             .padding([8, 14])
-            .style(move |_, status| pill_button_style(matches_gaming, status, false))
+            .style(move |_, status| pill_button_style(c, matches_gaming, status, false))
             .on_press(Message::ApplyGamingPreset)
         };
 
@@ -398,22 +470,22 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
                 format!("Profile {} active", p.workspace.active + 1)
             })
             .size(13)
-            .color(TEXT_MUTED)
+            .color(c.text_muted)
         } else {
             let color = if p.hardware_status.contains("failed")
                 || p.hardware_status.contains("Failed")
                 || p.hardware_status.contains("offline")
                 || p.hardware_status.contains("Permission denied")
             {
-                TEXT_WARNING
+                c.text_warning
             } else {
-                MINT
+                c.mint
             };
             text(&p.hardware_status).size(13).color(color)
         };
 
         let mut action_bar = row![
-            text("Profile").size(13).color(TEXT_MUTED).font(SEMIBOLD),
+            text("Profile").size(13).color(c.text_muted).font(SEMIBOLD),
             slot_strip,
             preset_action_btn,
             container(status_note).width(Fill).padding([0, 4]),
@@ -427,13 +499,13 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
                 .push(
                     button(text("Read Mouse").size(13).font(SEMIBOLD))
                         .padding([8, 14])
-                        .style(|_, status| pill_button_style(false, status, false))
+                        .style(move |_, status| pill_button_style(c, false, status, false))
                         .on_press_maybe(enabled.then_some(Message::ReadMouse)),
                 )
                 .push(
                     button(text("Apply to Mouse").size(13).font(BOLD))
                         .padding([8, 16])
-                        .style(|_, status| pill_button_style(false, status, true))
+                        .style(move |_, status| pill_button_style(c, false, status, true))
                         .on_press_maybe(enabled.then_some(Message::ApplyProfile)),
                 );
         }
@@ -442,36 +514,39 @@ pub(super) fn panel(p: &Panel) -> Element<'_, Message> {
             container(action_bar)
                 .width(Fill)
                 .padding([10, 14])
-                .style(|_| box_style(BG_CARD, BORDER_SUBTLE, 10.0)),
+                .style(move |_| box_style(c, c.card, c.border_subtle, 10.0)),
         );
     }
 
     let body = match p.page {
-        Page::Sensor => sensor(p),
-        Page::Buttons => buttons(p),
-        Page::Device => device(p),
-        Page::Macros => p.macros.view().map(Message::Macro),
+        Page::Sensor => sensor(p, c),
+        Page::Buttons => buttons(p, c),
+        Page::Device => device(p, c),
+        Page::Macros => p
+            .macros
+            .view_with_palette(&p.config.theme)
+            .map(Message::Macro),
     };
     content = content.push(body);
 
     let main_scroll = scrollable(container(content).width(Fill).padding([18, 24])).height(Fill);
 
-    container(column![header, hairline(), main_scroll])
+    container(column![header, hairline(c), main_scroll])
         .width(Fill)
         .height(Fill)
-        .style(|_| container::Style {
-            background: Some(Background::Color(BG_CANVAS)),
-            text_color: Some(TEXT_PRIMARY),
+        .style(move |_| container::Style {
+            background: Some(Background::Color(c.canvas)),
+            text_color: Some(c.text_primary),
             ..Default::default()
         })
         .into()
 }
 
-fn sensor(p: &Panel) -> Element<'_, Message> {
+fn sensor(p: &Panel, c: Colors) -> Element<'_, Message> {
     let profile = p.profile();
     let rate_btn = |idx: usize| -> Element<'_, Message> {
         let rate = REPORT_RATES[idx];
-        rate_option_button(rate, profile.rate_hz == Some(rate.hz))
+        rate_option_button(c, rate, profile.rate_hz == Some(rate.hz))
     };
     let rates = column![
         row![rate_btn(0), rate_btn(1), rate_btn(2), rate_btn(3)].spacing(8),
@@ -486,10 +561,11 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
     .spacing(8);
     let interval_badge = p
         .selected_rate()
-        .map(|r| chip_badge(format!("{} ms report interval", r.interval_ms()), true))
-        .unwrap_or_else(|| chip_badge("Rate not selected", false));
+        .map(|r| chip_badge(c, format!("{} ms report interval", r.interval_ms()), true))
+        .unwrap_or_else(|| chip_badge(c, "Rate not selected", false));
 
     let polling_card = card(
+        c,
         column![
             row![
                 text("Polling Rate").size(18).font(BOLD),
@@ -500,7 +576,7 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
             rates,
             text("Selecting a frequency saves locally and updates the connected mouse.")
                 .size(13)
-                .color(TEXT_MUTED),
+                .color(c.text_muted),
         ]
         .spacing(14),
     );
@@ -512,20 +588,20 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
         let top_row = row![
             text(format!("Stage {}", index + 1))
                 .size(12)
-                .color(if selected { MINT } else { TEXT_MUTED }),
+                .color(if selected { c.mint } else { c.text_muted }),
             Space::new().width(Fill),
             text(if is_active { "ACTIVE" } else { " " })
                 .size(11)
                 .font(BOLD)
-                .color(MINT),
+                .color(c.mint),
         ]
         .align_y(Alignment::Center);
         let value_row = row![
             text(dpi.to_string())
                 .size(22)
                 .font(BOLD)
-                .color(TEXT_PRIMARY),
-            text("DPI").size(12).color(TEXT_MUTED),
+                .color(c.text_primary),
+            text("DPI").size(12).color(c.text_muted),
         ]
         .spacing(5)
         .align_y(Alignment::End);
@@ -533,7 +609,7 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
         button(column![top_row, value_row].spacing(6).width(Fill))
             .width(Fill)
             .padding([12, 14])
-            .style(move |_, status| pill_button_style(selected, status, false))
+            .style(move |_, status| pill_button_style(c, selected, status, false))
             .on_press(Message::Stage(index))
             .into()
     };
@@ -547,7 +623,7 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
     let input = text_input("DPI", &p.dpi_input)
         .on_input(Message::DpiInput)
         .on_submit(Message::CommitDpi)
-        .style(surface_input_style)
+        .style(move |_, status| surface_input_style(c, status))
         .padding([8, 12])
         .width(110);
 
@@ -562,7 +638,7 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
         .font(SEMIBOLD),
     )
     .padding([9, 14])
-    .style(move |_, status| pill_button_style(is_active_stage, status, false))
+    .style(move |_, status| pill_button_style(c, is_active_stage, status, false))
     .on_press(Message::ActiveStage(if is_active_stage {
         None
     } else {
@@ -573,20 +649,20 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
         row![
             text("DPI Stages").size(18).font(BOLD),
             Space::new().width(Fill),
-            chip_badge("6 Hardware Stages", false),
+            chip_badge(c, "6 Hardware Stages", false),
         ]
         .align_y(Alignment::Center),
         stage_grid,
-        hairline(),
+        hairline(c),
         row![
             text(format!("Stage {}", p.stage + 1))
                 .size(14)
                 .font(SEMIBOLD)
-                .color(TEXT_PRIMARY),
+                .color(c.text_primary),
             input,
             button(text("Set DPI").size(13).font(SEMIBOLD))
                 .padding([9, 14])
-                .style(|_, status| pill_button_style(false, status, false))
+                .style(move |_, status| pill_button_style(c, false, status, false))
                 .on_press(Message::CommitDpi),
             Space::new().width(Fill),
             active_toggle,
@@ -595,13 +671,13 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
         .align_y(Alignment::Center),
         text("50–26,000 (step 50) · 26,100–32,000 (step 100)")
             .size(12)
-            .color(TEXT_MUTED),
+            .color(c.text_muted),
     ]
     .spacing(14);
     if let Some(error) = &p.edit_error {
-        dpi_col = dpi_col.push(text(error).size(13).color(TEXT_DANGER));
+        dpi_col = dpi_col.push(text(error).size(13).color(c.text_danger));
     }
-    let dpi_card = card(dpi_col);
+    let dpi_card = card(c, dpi_col);
 
     let left_col = column![polling_card, dpi_card]
         .spacing(16)
@@ -613,8 +689,11 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
      -> Element<'static, Message> {
         row![
             column![
-                text(title_str).size(14).font(SEMIBOLD).color(TEXT_PRIMARY),
-                text(desc).size(12).color(TEXT_MUTED),
+                text(title_str)
+                    .size(14)
+                    .font(SEMIBOLD)
+                    .color(c.text_primary),
+                text(desc).size(12).color(c.text_muted),
             ]
             .spacing(2)
             .width(Fill),
@@ -628,16 +707,17 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
     let lod_pick: Element<'static, Message> =
         pick_list(LiftOff::ALL, profile.lift_off, Message::LiftOff)
             .placeholder("Unspecified")
-            .style(surface_pick_style)
+            .style(move |_, status| surface_pick_style(c, status))
             .padding([7, 12])
             .into();
 
     let tracking_card = card(
+        c,
         column![
             row![
                 text("Tracking Preferences").size(18).font(BOLD),
                 Space::new().width(Fill),
-                chip_badge("PAW3395 Sensor", false),
+                chip_badge(c, "PAW3395 Sensor", false),
             ]
             .align_y(Alignment::Center),
             pref_row(
@@ -645,29 +725,29 @@ fn sensor(p: &Panel) -> Element<'_, Message> {
                 "Sensor tracking cut-off height",
                 lod_pick
             ),
-            hairline(),
+            hairline(c),
             pref_row(
                 "Key Response / Debounce",
                 "Click latency filter",
-                debounce_picker(profile.debounce),
+                debounce_picker(c, profile.debounce),
             ),
-            hairline(),
+            hairline(c),
             pref_row(
                 "Motion Sync",
                 "Align sensor frames with USB polling",
-                filter_picker(Filter::MotionSync, profile.motion_sync),
+                filter_picker(c, Filter::MotionSync, profile.motion_sync),
             ),
-            hairline(),
+            hairline(c),
             pref_row(
                 "Angle Snapping",
                 "Straighten horizontal cursor lines",
-                filter_picker(Filter::AngleSnapping, profile.angle_snapping),
+                filter_picker(c, Filter::AngleSnapping, profile.angle_snapping),
             ),
-            hairline(),
+            hairline(c),
             pref_row(
                 "Ripple Control",
                 "Smooth high-DPI jitter",
-                filter_picker(Filter::RippleControl, profile.ripple_control),
+                filter_picker(c, Filter::RippleControl, profile.ripple_control),
             ),
         ]
         .spacing(12),
@@ -693,7 +773,7 @@ impl Display for DebounceChoice {
     }
 }
 
-fn debounce_picker(current: Option<u8>) -> Element<'static, Message> {
+fn debounce_picker(c: Colors, current: Option<u8>) -> Element<'static, Message> {
     let mut options = Vec::with_capacity(usize::from(DEBOUNCE_MAX_INDEX) + 2);
     options.push(DebounceChoice::Unspecified);
     for level in 0..=DEBOUNCE_MAX_INDEX {
@@ -709,7 +789,7 @@ fn debounce_picker(current: Option<u8>) -> Element<'static, Message> {
             DebounceChoice::Level(v) => Some(v),
         })
     })
-    .style(surface_pick_style)
+    .style(move |_, status| surface_pick_style(c, status))
     .padding([7, 12])
     .into()
 }
@@ -731,7 +811,7 @@ impl Display for Preference {
     }
 }
 
-fn filter_picker(id: Filter, current: Option<bool>) -> Element<'static, Message> {
+fn filter_picker(c: Colors, id: Filter, current: Option<bool>) -> Element<'static, Message> {
     use Preference::*;
     let selected = match current {
         None => Unspecified,
@@ -748,12 +828,12 @@ fn filter_picker(id: Filter, current: Option<bool>) -> Element<'static, Message>
             },
         )
     })
-    .style(surface_pick_style)
+    .style(move |_, status| surface_pick_style(c, status))
     .padding([7, 12])
     .into()
 }
 
-fn buttons(p: &Panel) -> Element<'_, Message> {
+fn buttons(p: &Panel, c: Colors) -> Element<'_, Message> {
     const BUTTON_NAMES: [(&str, &str); 6] = [
         ("Button 1", "Primary Click"),
         ("Button 2", "Secondary Click"),
@@ -766,31 +846,34 @@ fn buttons(p: &Panel) -> Element<'_, Message> {
     let mut list = column![].spacing(10);
     for (i, action) in p.profile().buttons.iter().enumerate() {
         if i > 0 {
-            list = list.push(hairline());
+            list = list.push(hairline(c));
         }
         let (title_str, role_str) = BUTTON_NAMES[i];
         let badge = container(
             text(format!("M{}", i + 1))
                 .size(12)
                 .font(BOLD)
-                .color(TEXT_MUTED),
+                .color(c.text_muted),
         )
         .width(40)
         .align_x(Alignment::Center)
         .padding([6, 0])
-        .style(|_| box_style(BG_SURFACE, BORDER_SUBTLE, 6.0));
+        .style(move |_| box_style(c, c.surface, c.border_subtle, 6.0));
         let picker = pick_list(ButtonAction::ALL, Some(*action), move |a| {
             Message::Bind(i, a)
         })
-        .style(surface_pick_style)
+        .style(move |_, status| surface_pick_style(c, status))
         .padding([7, 12])
         .width(210);
         list = list.push(
             row![
                 badge,
                 column![
-                    text(title_str).size(14).font(SEMIBOLD).color(TEXT_PRIMARY),
-                    text(role_str).size(12).color(TEXT_MUTED),
+                    text(title_str)
+                        .size(14)
+                        .font(SEMIBOLD)
+                        .color(c.text_primary),
+                    text(role_str).size(12).color(c.text_muted),
                 ]
                 .spacing(2)
                 .width(Fill),
@@ -807,43 +890,44 @@ fn buttons(p: &Panel) -> Element<'_, Message> {
                 text("Button Assignments").size(18).font(BOLD),
                 text("Configure hardware key mappings for the active profile")
                     .size(13)
-                    .color(TEXT_MUTED),
+                    .color(c.text_muted),
             ]
             .spacing(3),
             Space::new().width(Fill),
-            chip_badge("6 Inputs", false),
+            chip_badge(c, "6 Inputs", false),
         ]
         .align_y(Alignment::Center),
         list,
         container(
             text("Keep at least one button assigned to Left click.")
                 .size(12)
-                .color(TEXT_MUTED)
+                .color(c.text_muted)
         )
         .width(Fill)
         .padding([10, 12])
-        .style(|_| box_style(BG_SURFACE, BORDER_SUBTLE, 8.0)),
+        .style(move |_| box_style(c, c.surface, c.border_subtle, 8.0)),
     ]
     .spacing(16);
 
     if let Some(error) = &p.edit_error {
-        assignments = assignments.push(text(error).size(13).color(TEXT_DANGER));
+        assignments = assignments.push(text(error).size(13).color(c.text_danger));
     }
-    card(assignments)
+    card(c, assignments)
 }
 
-fn device(p: &Panel) -> Element<'_, Message> {
+fn device(p: &Panel, c: Colors) -> Element<'_, Message> {
     let mut controls = column![
         row![
             column![
                 text("Mouse Connection & Hardware").size(18).font(BOLD),
                 text("Interface selection, telemetry & onboard memory")
                     .size(13)
-                    .color(TEXT_MUTED),
+                    .color(c.text_muted),
             ]
             .spacing(3),
             Space::new().width(Fill),
             chip_badge(
+                c,
                 if p.device.is_some() {
                     "Interface Ready"
                 } else {
@@ -856,12 +940,12 @@ fn device(p: &Panel) -> Element<'_, Message> {
         row![
             pick_list(&p.devices[..], p.device.as_ref(), Message::Device)
                 .placeholder("Select interface")
-                .style(surface_pick_style)
+                .style(move |_, status| surface_pick_style(c, status))
                 .padding([8, 12])
                 .width(Fill),
             button(text("Refresh").size(13).font(SEMIBOLD))
                 .padding([8, 16])
-                .style(|_, status| pill_button_style(false, status, false))
+                .style(move |_, status| pill_button_style(c, false, status, false))
                 .on_press_maybe((!p.busy).then_some(Message::Scan)),
         ]
         .align_y(Alignment::Center)
@@ -871,10 +955,10 @@ fn device(p: &Panel) -> Element<'_, Message> {
 
     if !p.hardware_status.is_empty() {
         controls = controls.push(
-            container(text(&p.hardware_status).size(13).color(MINT))
+            container(text(&p.hardware_status).size(13).color(c.mint))
                 .width(Fill)
                 .padding([10, 12])
-                .style(|_| box_style(BG_SURFACE, BORDER_SUBTLE, 8.0)),
+                .style(move |_| box_style(c, c.surface, c.border_subtle, 8.0)),
         );
     }
 
@@ -905,11 +989,11 @@ fn device(p: &Panel) -> Element<'_, Message> {
         let metric_row =
             |label: &'static str, value: String, accented: bool| -> Element<'_, Message> {
                 row![
-                    text(label).size(13).color(TEXT_MUTED).width(Fill),
+                    text(label).size(13).color(c.text_muted).width(Fill),
                     text(value).size(14).font(SEMIBOLD).color(if accented {
-                        MINT
+                        c.mint
                     } else {
-                        TEXT_PRIMARY
+                        c.text_primary
                     }),
                 ]
                 .padding([6, 0])
@@ -920,18 +1004,18 @@ fn device(p: &Panel) -> Element<'_, Message> {
         let telemetry_box = container(
             column![
                 metric_row("Firmware", fw, false),
-                hairline(),
+                hairline(c),
                 metric_row("Battery", battery, true),
-                hairline(),
+                hairline(c),
                 metric_row("Profile polling rate", target, true),
-                hairline(),
+                hairline(c),
                 metric_row("Mouse polling rate", reported, false),
             ]
             .spacing(4),
         )
         .width(Fill)
         .padding([10, 14])
-        .style(|_| box_style(BG_SURFACE, BORDER_SUBTLE, 10.0));
+        .style(move |_| box_style(c, c.surface, c.border_subtle, 10.0));
 
         let active_slot = p.device_status.as_ref().and_then(|s| s.hardware_slot);
         let mut slot_row = row![].spacing(8);
@@ -948,7 +1032,7 @@ fn device(p: &Panel) -> Element<'_, Message> {
             )
             .width(Fill)
             .padding([9, 12])
-            .style(move |_, status| pill_button_style(selected, status, false));
+            .style(move |_, status| pill_button_style(c, selected, status, false));
             if enabled {
                 btn = btn.on_press(Message::HardwareSlot(slot));
             }
@@ -959,11 +1043,11 @@ fn device(p: &Panel) -> Element<'_, Message> {
             row![
                 button(text("Confirm Reset").size(13).font(BOLD))
                     .padding([9, 14])
-                    .style(|_, status| danger_button_style(status))
+                    .style(move |_, status| danger_button_style(c, status))
                     .on_press_maybe(enabled.then_some(Message::FactoryReset)),
                 button(text("Cancel").size(13).font(SEMIBOLD))
                     .padding([9, 14])
-                    .style(|_, status| pill_button_style(false, status, false))
+                    .style(move |_, status| pill_button_style(c, false, status, false))
                     .on_press_maybe(enabled.then_some(Message::CancelReset)),
             ]
             .spacing(8)
@@ -971,7 +1055,7 @@ fn device(p: &Panel) -> Element<'_, Message> {
         } else {
             button(text("Factory Reset").size(13).font(SEMIBOLD))
                 .padding([9, 16])
-                .style(|_, status| danger_button_style(status))
+                .style(move |_, status| danger_button_style(c, status))
                 .on_press_maybe(enabled.then_some(Message::FactoryReset))
                 .into()
         };
@@ -983,7 +1067,7 @@ fn device(p: &Panel) -> Element<'_, Message> {
                     text("Onboard Profile Slot")
                         .size(13)
                         .font(SEMIBOLD)
-                        .color(TEXT_MUTED),
+                        .color(c.text_muted),
                     slot_row,
                 ]
                 .spacing(8),
@@ -992,15 +1076,15 @@ fn device(p: &Panel) -> Element<'_, Message> {
                 row![
                     button(text("Read Mouse").size(13).font(SEMIBOLD))
                         .padding([9, 14])
-                        .style(|_, status| pill_button_style(false, status, false))
+                        .style(move |_, status| pill_button_style(c, false, status, false))
                         .on_press_maybe(enabled.then_some(Message::ReadMouse)),
                     button(text("Apply Profile").size(13).font(BOLD))
                         .padding([9, 16])
-                        .style(|_, status| pill_button_style(false, status, true))
+                        .style(move |_, status| pill_button_style(c, false, status, true))
                         .on_press_maybe(enabled.then_some(Message::ApplyProfile)),
                     button(text("Apply Polling Rate").size(13).font(SEMIBOLD))
                         .padding([9, 14])
-                        .style(|_, status| pill_button_style(false, status, false))
+                        .style(move |_, status| pill_button_style(c, false, status, false))
                         .on_press_maybe(
                             (enabled && p.selected_rate().is_some()).then_some(Message::WriteRate),
                         ),
@@ -1012,5 +1096,5 @@ fn device(p: &Panel) -> Element<'_, Message> {
             );
     }
 
-    card(controls)
+    card(c, controls)
 }

@@ -1,8 +1,7 @@
 //! Local macro editor. Command names follow the installer’s macro.InsertEventOptions.
 use iced::widget::{Space, button, column, container, pick_list, row, text, text_input};
 use iced::{
-    Alignment, Background, Border, Color, Element, Fill, Font, Shadow, Subscription, Theme,
-    keyboard,
+    Alignment, Background, Border, Element, Fill, Font, Shadow, Subscription, Theme, keyboard,
 };
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -53,12 +52,12 @@ impl std::fmt::Display for Command {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Step {
-    command: Command,
-    argument: String,
+pub struct Step {
+    pub command: Command,
+    pub argument: String,
 }
 impl Step {
-    fn new(command: Command, argument: &str) -> Result<Self, &'static str> {
+    pub fn new(command: Command, argument: &str) -> Result<Self, &'static str> {
         let argument = argument.trim();
         let argument = if command.needs_key() {
             if argument.is_empty() || argument.chars().any(char::is_control) {
@@ -87,9 +86,9 @@ impl std::fmt::Display for Step {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-struct Sequence {
-    name: String,
-    steps: Vec<Step>,
+pub struct Sequence {
+    pub name: String,
+    pub steps: Vec<Step>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -225,6 +224,34 @@ impl MacroEditor {
     pub fn stop_recording(&mut self) {
         self.recording = false;
         self.last_event = None;
+    }
+
+    pub fn disable_saving(&mut self) {
+        self.path = None;
+    }
+
+    pub fn merge_configured_sequences(&mut self, sequences: Vec<Sequence>, overwrite: bool) {
+        for seq in sequences {
+            if let Some(pos) = self
+                .library
+                .sequences
+                .iter()
+                .position(|existing| existing.name == seq.name)
+            {
+                if overwrite {
+                    self.library.sequences[pos] = seq;
+                }
+            } else {
+                self.library.sequences.push(seq);
+            }
+        }
+        if !self.library.sequences.is_empty() && self.selected.is_none() {
+            self.select(Some(0));
+        } else if let Some(sel) = self.selected
+            && sel < self.library.sequences.len()
+        {
+            self.name = self.library.sequences[sel].name.clone();
+        }
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -393,18 +420,28 @@ impl MacroEditor {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let card_bg = Color::from_rgb8(0x18, 0x1c, 0x23);
-        let surface_bg = Color::from_rgb8(0x1c, 0x20, 0x27);
-        let surface_hover = Color::from_rgb8(0x26, 0x2a, 0x32);
-        let border_subtle = Color::from_rgb8(0x26, 0x2f, 0x3c);
-        let border_strong = Color::from_rgb8(0x35, 0x41, 0x52);
-        let mint = Color::from_rgb8(0x5c, 0xe0, 0xb8);
-        let on_mint = Color::from_rgb8(0x00, 0x38, 0x2a);
-        let text_primary = Color::from_rgb8(0xdf, 0xe2, 0xec);
-        let text_muted = Color::from_rgb8(0x8e, 0x9b, 0xae);
-        let danger_bg = Color::from_rgb8(0x3a, 0x18, 0x1d);
-        let danger_border = Color::from_rgb8(0x7c, 0x2d, 0x36);
-        let danger_fg = Color::from_rgb8(0xff, 0xb4, 0xab);
+        self.view_with_palette(&crate::config::ThemePalette::default())
+    }
+
+    pub fn view_with_palette(&self, palette: &crate::config::ThemePalette) -> Element<'_, Message> {
+        let card_bg = palette.card.to_iced();
+        let surface_bg = palette.surface.to_iced();
+        let surface_hover = palette.surface_hover.to_iced();
+        let border_subtle = palette.border_subtle.to_iced();
+        let border_strong = palette.border_strong.to_iced();
+        let mint = palette.primary.to_iced();
+        let mint_hover = palette.primary.scaled(1.12);
+        let mint_pressed = palette.primary.scaled(0.86);
+        let mint_disabled = palette.primary.mix(palette.card, 0.72);
+        let on_mint = palette.on_primary.to_iced();
+        let text_primary = palette.text.to_iced();
+        let text_muted = palette.text_muted.to_iced();
+        let danger_bg = palette.danger_wash.to_iced();
+        let danger_hover = palette.danger_wash.scaled(1.25);
+        let danger_pressed = palette.danger_wash.scaled(0.8);
+        let danger_border = palette.border_danger.to_iced();
+        let danger_fg = palette.danger.to_iced();
+        let selection_bg = palette.primary.mix(palette.surface, 0.65);
         let bold = Font {
             weight: iced::font::Weight::Bold,
             ..Font::DEFAULT
@@ -435,9 +472,9 @@ impl MacroEditor {
         };
         let primary_btn_style = move |_: &Theme, status: button::Status| {
             let bg = match status {
-                button::Status::Hovered => Color::from_rgb8(0x73, 0xed, 0xc7),
-                button::Status::Pressed => Color::from_rgb8(0x4b, 0xc9, 0xa2),
-                button::Status::Disabled => Color::from_rgb8(0x28, 0x45, 0x3c),
+                button::Status::Hovered => mint_hover,
+                button::Status::Pressed => mint_pressed,
+                button::Status::Disabled => mint_disabled,
                 button::Status::Active => mint,
             };
             button::Style {
@@ -454,8 +491,8 @@ impl MacroEditor {
         };
         let danger_btn_style = move |_: &Theme, status: button::Status| {
             let bg = match status {
-                button::Status::Hovered => Color::from_rgb8(0x4e, 0x1e, 0x25),
-                button::Status::Pressed => Color::from_rgb8(0x2e, 0x12, 0x16),
+                button::Status::Hovered => danger_hover,
+                button::Status::Pressed => danger_pressed,
                 button::Status::Disabled => card_bg,
                 button::Status::Active => danger_bg,
             };
@@ -495,7 +532,7 @@ impl MacroEditor {
                 icon: text_muted,
                 placeholder: text_muted,
                 value: text_primary,
-                selection: Color::from_rgb8(0x21, 0x4f, 0x43),
+                selection: selection_bg,
             }
         };
         let pick_style = move |_: &Theme, status: pick_list::Status| {

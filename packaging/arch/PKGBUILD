@@ -49,6 +49,8 @@ package() {
     install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
     install -Dm644 "udev/70-armamouse.rules" "$pkgdir/usr/lib/udev/rules.d/70-armamouse.rules"
     install -Dm644 "packaging/linux/armamouse.desktop" "$pkgdir/usr/share/applications/armamouse.desktop"
-    install -Dm644 "packaging/linux/armamouse.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/armamouse.svg"
+    install -Dm644 "packaging/linux/armamouse.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/armamouse.png"
+    install -Dm644 "packaging/linux/armamouse.png" "$pkgdir/usr/share/pixmaps/armamouse.png"
     install -Dm644 "README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 "packaging/linux/config.example.toml" "$pkgdir/usr/share/doc/$pkgname/config.example.toml"
 }

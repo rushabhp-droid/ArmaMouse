@@ -1,6 +1,7 @@
-use armamouse::{devices, macros, profile, sensor, transport};
+use armamouse::{config, devices, macros, profile, sensor, transport};
+use config::{AppConfig, StartPage};
 use devices::Device;
-use iced::{Color, Element, Size, Subscription, Task, Theme, theme};
+use iced::{Element, Size, Subscription, Task, Theme, theme};
 use profile::{ButtonAction, LiftOff, Profile, Workspace};
 use sensor::{DEBOUNCE_MAX_INDEX, REPORT_RATES, ReportRate, report_rate_for_hz};
 use std::{io, path::PathBuf};
@@ -8,9 +9,36 @@ use transport::DeviceStatus;
 
 mod views;
 
+enum CliAction {
+    RunGui,
+    ListDevices,
+    PrintDefaultConfig,
+    Help,
+}
+
+fn parse_cli() -> Result<(CliAction, Option<PathBuf>), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let mut action = CliAction::RunGui;
+    let mut config_path = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--devices" => action = CliAction::ListDevices,
+            "--print-default-config" => action = CliAction::PrintDefaultConfig,
+            "--help" | "-h" => action = CliAction::Help,
+            "--config" => {
+                let value = args.next().ok_or("Missing path after --config.")?;
+                config_path = Some(PathBuf::from(value));
+            }
+            _ => return Err(format!("Unknown option '{arg}'. Use --help for usage.").into()),
+        }
+    }
+    Ok((action, config_path))
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    match std::env::args().nth(1).as_deref() {
-        Some("--devices") => {
+    let (action, config_path) = parse_cli()?;
+    match action {
+        CliAction::ListDevices => {
             let devices = devices::discover()?;
             if devices.is_empty() {
                 println!("No ARMA control interface detected.");
@@ -19,20 +47,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{device}");
             }
         }
-        Some("--help" | "-h") => println!(
-            "armamouse [--devices]\nLaunch the desktop app, or list detected ARMA control interfaces."
+        CliAction::PrintDefaultConfig => print!("{}", config::default_config_toml()),
+        CliAction::Help => println!(
+            "armamouse [--devices] [--config <path>] [--print-default-config]\nLaunch the desktop app, list detected ARMA control interfaces, or print a default config.toml."
         ),
-        Some(_) => return Err("Unknown option. Use --help for usage.".into()),
-        None => iced::application(Panel::boot, Panel::update, Panel::view)
+        CliAction::RunGui => {
+            let (config, config_error) = AppConfig::load(config_path.as_deref());
+            let mut window_settings = iced::window::Settings {
+                size: Size::new(config.window.width, config.window.height),
+                min_size: Some(Size::new(config.window.min_width, config.window.min_height)),
+                resizable: config.window.resizable,
+                decorations: config.window.decorations,
+                icon: iced::window::icon::from_file_data(
+                    include_bytes!("../packaging/linux/armamouse.png"),
+                    None,
+                )
+                .ok(),
+                ..Default::default()
+            };
+            #[cfg(target_os = "linux")]
+            {
+                window_settings.platform_specific.application_id = "armamouse".into();
+            }
+            iced::application(
+                move || Panel::boot(config.clone(), config_error.clone()),
+                Panel::update,
+                Panel::view,
+            )
             .title("ArmaMouse")
             .theme(Panel::theme)
             .subscription(Panel::subscription)
-            .window(iced::window::Settings {
-                size: Size::new(1120.0, 760.0),
-                min_size: Some(Size::new(820.0, 580.0)),
-                ..Default::default()
-            })
-            .run()?,
+            .window(window_settings)
+            .run()?;
+        }
     }
     Ok(())
 }
@@ -44,6 +91,17 @@ pub(crate) enum Page {
     Buttons,
     Macros,
     Device,
+}
+
+impl From<StartPage> for Page {
+    fn from(value: StartPage) -> Self {
+        match value {
+            StartPage::Sensor => Self::Sensor,
+            StartPage::Buttons => Self::Buttons,
+            StartPage::Macros => Self::Macros,
+            StartPage::Device => Self::Device,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -86,6 +144,8 @@ pub(crate) enum Message {
 }
 
 pub(crate) struct Panel {
+    config: AppConfig,
+    config_error: Option<String>,
     workspace: Workspace,
     store: Option<PathBuf>,
     save_error: Option<String>,
@@ -101,31 +161,41 @@ pub(crate) struct Panel {
     hardware_rate: Option<ReportRate>,
     device_status: Option<DeviceStatus>,
     confirm_reset: bool,
+    initial_sync_done: bool,
 }
 
 impl Panel {
-    fn boot() -> (Self, Task<Message>) {
-        let (workspace, store, save_error) = match profile::storage_path() {
-            Ok(path) => match Workspace::load(&path) {
-                Ok(workspace) => (workspace, Some(path), None),
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                    (Workspace::default(), Some(path), None)
-                }
+    fn boot(config: AppConfig, mut config_error: Option<String>) -> (Self, Task<Message>) {
+        let (mut workspace, store, save_error) = if !config.app.save_local_changes {
+            (Workspace::default(), None, None)
+        } else {
+            match profile::storage_path() {
+                Ok(path) => match Workspace::load(&path) {
+                    Ok(workspace) => (workspace, Some(path), None),
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                        (Workspace::default(), Some(path), None)
+                    }
+                    Err(err) => (
+                        Workspace::default(),
+                        None,
+                        Some(format!(
+                            "Could not load {}. Changes are session only. {err}",
+                            path.display()
+                        )),
+                    ),
+                },
                 Err(err) => (
                     Workspace::default(),
                     None,
-                    Some(format!(
-                        "Could not load {}. Changes are session only. {err}",
-                        path.display()
-                    )),
+                    Some(format!("Profile storage unavailable. {err}")),
                 ),
-            },
-            Err(err) => (
-                Workspace::default(),
-                None,
-                Some(format!("Profile storage unavailable. {err}")),
-            ),
+            }
         };
+        if config_error.is_none()
+            && let Err(err) = config.apply_to_workspace(&mut workspace)
+        {
+            config_error = Some(err);
+        }
         let active_profile = if workspace.gaming_active {
             &workspace.gaming_preset
         } else {
@@ -133,15 +203,27 @@ impl Panel {
         };
         let stage = active_profile.active_stage.filter(|&s| s < 6).unwrap_or(0);
         let dpi_input = active_profile.dpi[stage].to_string();
+        let mut macro_editor = macros::MacroEditor::default();
+        if !config.app.save_local_changes {
+            macro_editor.disable_saving();
+        }
+        if let Ok(sequences) = config.validated_macro_sequences()
+            && !sequences.is_empty()
+        {
+            macro_editor.merge_configured_sequences(sequences, config.macros.overwrite_existing);
+        }
+        let start_page = Page::from(config.app.start_page);
         let mut panel = Self {
+            config,
+            config_error,
             workspace,
             store,
             save_error,
             edit_error: None,
-            page: Page::Sensor,
+            page: start_page,
             stage,
             dpi_input,
-            macros: macros::MacroEditor::default(),
+            macros: macro_editor,
             devices: vec![],
             device: None,
             busy: false,
@@ -149,6 +231,7 @@ impl Panel {
             hardware_rate: None,
             device_status: None,
             confirm_reset: false,
+            initial_sync_done: false,
         };
         let task = panel.update(Message::Scan);
         (panel, task)
@@ -394,10 +477,17 @@ impl Panel {
                 self.device_status = None;
                 match result {
                     Ok(devices) => {
+                        let preferred = self.config.app.preferred_connection;
                         self.device = self
                             .device
                             .take()
                             .filter(|d| devices.contains(d))
+                            .or_else(|| {
+                                devices
+                                    .iter()
+                                    .find(|d| preferred.matches(d.connection))
+                                    .cloned()
+                            })
                             .or_else(|| devices.first().cloned());
                         self.devices = devices;
                         self.hardware_status = match self.device {
@@ -408,6 +498,41 @@ impl Panel {
                                 "No ARMA interface found. Connect the mouse or its receiver, then refresh.".into()
                             }
                         };
+                        if !self.initial_sync_done {
+                            self.initial_sync_done = true;
+                            if let Some(device) = self.device.clone() {
+                                let hw_slot = self.config.app.hardware_slot.map(|s| s - 1);
+                                if self.config.app.auto_apply_on_connect {
+                                    let profile = self.profile().clone();
+                                    self.busy = true;
+                                    self.hardware_status =
+                                        "Auto-applying configured profile to mouse…".into();
+                                    return Task::perform(
+                                        async move {
+                                            if let Some(slot) = hw_slot {
+                                                transport::set_config_slot(&device, slot).map_err(
+                                                    |e| format!("{} — {e}", device.path.display()),
+                                                )?;
+                                            }
+                                            transport::apply_profile(&device, &profile).map_err(
+                                                |e| format!("{} — {e}", device.path.display()),
+                                            )?;
+                                            transport::read_status(&device).map_err(|e| {
+                                                format!("{} — {e}", device.path.display())
+                                            })
+                                        },
+                                        Message::ProfileApplied,
+                                    );
+                                } else if self.config.app.auto_read_on_connect {
+                                    if let Some(slot) = hw_slot {
+                                        return self.update(Message::HardwareSlot(slot));
+                                    }
+                                    return self.update(Message::ReadMouse);
+                                } else if let Some(slot) = hw_slot {
+                                    return self.update(Message::HardwareSlot(slot));
+                                }
+                            }
+                        }
                     }
                     Err(err) => {
                         self.device = None;
@@ -610,15 +735,16 @@ impl Panel {
     }
 
     fn theme(&self) -> Theme {
+        let t = &self.config.theme;
         Theme::custom(
             "ArmaMouse",
             theme::Palette {
-                background: Color::from_rgb8(0x0f, 0x14, 0x1a),
-                text: Color::from_rgb8(0xdf, 0xe2, 0xec),
-                primary: Color::from_rgb8(0x5c, 0xe0, 0xb8),
-                success: Color::from_rgb8(0x7b, 0xfd, 0xd3),
-                warning: Color::from_rgb8(0xff, 0xbd, 0x73),
-                danger: Color::from_rgb8(0xff, 0xb4, 0xab),
+                background: t.background.to_iced(),
+                text: t.text.to_iced(),
+                primary: t.primary.to_iced(),
+                success: t.success.to_iced(),
+                warning: t.warning.to_iced(),
+                danger: t.danger.to_iced(),
             },
         )
     }

@@ -1,0 +1,90 @@
+# ArmaMouse configuration file (config.toml)
+# Search order when no --config / $ARMAMOUSE_CONFIG override is given:
+#   1. /etc/armamouse/config.toml         (system / NixOS declarative config)
+#   2. ~/.config/ArmaMouse/config.toml    (user overrides, merged on top)
+#
+# All sections and fields are optional. Uncomment and edit any setting below.
+
+[app]
+# Initial page opened at startup: "sensor" | "buttons" | "macros" | "device"
+start_page = "sensor"
+
+# Profile activated on startup: "1", "2", "3", "4", or "gaming"
+# active_profile = "gaming"
+
+# Preferred interface when both wired mouse and wireless dongle are plugged in:
+# "any" | "wired" | "wireless"
+preferred_connection = "any"
+
+# Read hardware settings automatically when a mouse interface is detected
+auto_read_on_connect = false
+
+# Apply the configured active profile automatically when a mouse is detected
+auto_apply_on_connect = false
+
+# Persist interactive UI edits to ~/.config/ArmaMouse/profiles.json
+save_local_changes = true
+
+# Optional onboard hardware profile slot (1..=4) to select when connecting
+# hardware_slot = 1
+
+[window]
+width = 1120.0
+height = 760.0
+min_width = 820.0
+min_height = 580.0
+resizable = true
+decorations = true
+
+[theme]
+background = "#0f141a"
+header = "#0a0e15"
+card = "#181c23"
+surface = "#1c2027"
+surface_hover = "#262a32"
+primary_wash = "#162b28"
+danger_wash = "#3a181d"
+border_subtle = "#262f3c"
+border_strong = "#354152"
+border_danger = "#7c2d36"
+primary = "#5ce0b8"
+on_primary = "#00382a"
+text = "#dfe2ec"
+text_muted = "#8e9bae"
+success = "#7bfdd3"
+warning = "#ffbd73"
+danger = "#ffb4ab"
+
+[gaming_preset]
+rate_hz = 8000
+dpi = [800, 1600, 3200, 6400, 16000, 26000]
+active_stage = 2
+lift_off = "0.7mm"
+debounce = 0
+motion_sync = false
+angle_snapping = false
+ripple_control = false
+buttons = ["left_click", "right_click", "wheel_click", "back", "forward", "dpi_cycle"]
+
+# Individual profile overrides ([profiles.1] .. [profiles.4])
+# [profiles.1]
+# rate_hz = 1000
+# dpi = [800, 1600, 2400, 10000, 16000, 26000]
+# active_stage = 1
+# lift_off = "0.7mm"
+# debounce = 0
+# motion_sync = false
+# angle_snapping = false
+# ripple_control = false
+# buttons = { m4 = "back", m5 = "forward", m6 = "dpi_cycle" }
+
+[macros]
+overwrite_existing = true
+
+# [[macros.sequences]]
+# name = "Copy"
+# steps = [
+#   { command = "press", argument = "Control" },
+#   { command = "delay", argument = "20" },
+#   { command = "release", argument = "Control" },
+# ]
