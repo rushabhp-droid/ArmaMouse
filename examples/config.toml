@@ -1,0 +1,187 @@
+# Complete ArmaMouse configuration example showing every available option.
+# Copy to ~/.config/ArmaMouse/config.toml (user) or /etc/armamouse/config.toml (system),
+# or pass explicitly via: armamouse --config ./examples/config.toml
+#
+# Config resolution order:
+#   1. --config <path>
+#   2. $ARMAMOUSE_CONFIG
+#   3. /etc/armamouse/config.toml merged with ~/.config/ArmaMouse/config.toml
+#      (or $XDG_CONFIG_HOME/ArmaMouse/config.toml)
+
+[app]
+# Initial tab opened at launch: "sensor" | "buttons" | "macros" | "device"
+start_page = "sensor"
+
+# Profile activated on startup: "1", "2", "3", "4", 1..4, or "gaming"
+active_profile = "gaming"
+
+# Preferred interface when both wired and 2.4 GHz wireless interfaces are present:
+# "any" | "wired" | "wireless"
+preferred_connection = "any"
+
+# Read hardware configuration automatically when an ARMA interface connects
+auto_read_on_connect = false
+
+# Apply the configured active profile automatically when an ARMA interface connects
+auto_apply_on_connect = true
+
+# Persist interactive UI edits to ~/.config/ArmaMouse/profiles.json & macros.json
+save_local_changes = true
+
+# Onboard mouse memory slot (1..=4) to select when connecting
+hardware_slot = 1
+
+[window]
+# Initial window dimensions in logical pixels (must be >= min_width / min_height)
+width = 1120.0
+height = 760.0
+
+# Minimum window dimensions (must be >= 400.0 x 300.0)
+min_width = 820.0
+min_height = 580.0
+
+resizable = true
+decorations = true
+
+[theme]
+# All colors accept #RRGGBB or #RRGGBBAA hex strings
+background = "#0f141a"
+header = "#0a0e15"
+card = "#181c23"
+surface = "#1c2027"
+surface_hover = "#262a32"
+primary_wash = "#162b28"
+danger_wash = "#3a181d"
+border_subtle = "#262f3c"
+border_strong = "#354152"
+border_danger = "#7c2d36"
+primary = "#5ce0b8"
+on_primary = "#00382a"
+text = "#dfe2ec"
+text_muted = "#8e9bae"
+success = "#7bfdd3"
+warning = "#ffbd73"
+danger = "#ffb4ab"
+
+# Valid profile values shared by [gaming_preset] and [profiles.1]..[profiles.4]:
+#   rate_hz        : 125 | 250 | 500 | 1000 | 2000 | 4000 | 8000
+#   dpi            : [6 integers] — 50..=26000 (step 50) or 26100..=32000 (step 100)
+#   active_stage   : 1..=6
+#   lift_off       : "0.7mm" | "1mm" | "2mm"
+#   debounce       : 0..=11
+#   motion_sync    : true | false
+#   angle_snapping : true | false
+#   ripple_control : true | false
+#   buttons        : 6-item list OR { m1..m6 } / { button_1..button_6 } table
+#                    Actions: "original", "left_click", "right_click", "wheel_click",
+#                             "back", "forward", "scroll_up", "scroll_down",
+#                             "dpi_cycle", "dpi_up", "dpi_down",
+#                             "play_pause", "mute", "volume_up", "volume_down", "disabled"
+
+[gaming_preset]
+rate_hz = 1000
+dpi = [800, 1600, 3200, 6400, 16000, 26000]
+active_stage = 2
+lift_off = "0.7mm"
+debounce = 0
+motion_sync = false
+angle_snapping = false
+ripple_control = false
+buttons = ["left_click", "right_click", "wheel_click", "back", "forward", "dpi_cycle"]
+
+[profiles.1]
+rate_hz = 1000
+dpi = [800, 1200, 2400, 10000, 16000, 26000]
+active_stage = 1
+lift_off = "1mm"
+debounce = 2
+motion_sync = false
+angle_snapping = false
+ripple_control = false
+buttons = ["left_click", "right_click", "wheel_click", "back", "forward", "dpi_cycle"]
+
+[profiles.2]
+rate_hz = 4000
+dpi = [400, 800, 1600, 3200, 6400, 12800]
+active_stage = 2
+lift_off = "0.7mm"
+debounce = 0
+motion_sync = true
+angle_snapping = false
+ripple_control = false
+# Named/partial button mapping form (at least one button must retain left_click):
+buttons = { m1 = "left_click", m2 = "right_click", m3 = "wheel_click", m4 = "back", m5 = "forward", m6 = "dpi_cycle" }
+
+[profiles.3]
+rate_hz = 500
+dpi = [800, 1600, 2400, 3200, 4800, 6400]
+active_stage = 2
+lift_off = "2mm"
+debounce = 8
+motion_sync = false
+angle_snapping = false
+ripple_control = false
+buttons = { m4 = "volume_down", m5 = "volume_up", m6 = "play_pause" }
+
+[profiles.4]
+rate_hz = 250
+dpi = [800, 1200, 1600, 2400, 3200, 4800]
+active_stage = 1
+lift_off = "1mm"
+debounce = 6
+motion_sync = false
+angle_snapping = true
+ripple_control = true
+buttons = { button_4 = "disabled", button_5 = "disabled", button_6 = "mute" }
+
+[macros]
+overwrite_existing = true
+
+# Valid macro commands:
+#   "press" | "release" (argument = key name)
+#   "delay"             (argument = whole milliseconds)
+#   "left_click" | "right_click" | "middle_click" | "forward" | "backward" (no argument)
+
+[[macros.sequences]]
+name = "Copy"
+steps = [
+  { command = "press", argument = "Control" },
+  { command = "press", argument = "c" },
+  { command = "delay", argument = "20" },
+  { command = "release", argument = "c" },
+  { command = "release", argument = "Control" },
+]
+
+[[macros.sequences]]
+name = "DoubleClick"
+steps = [
+  { command = "left_click" },
+  { command = "delay", argument = "25" },
+  { command = "left_click" },
+]
+
+[service]
+# Poll interval (seconds, >= 1) used by `armamouse --daemon` and armamouse.service
+poll_interval_secs = 5
+
+# "apply" (apply config/workspace to mouse on connect & config changes)
+# "read"  (read mouse hardware settings into profiles.json on connect & slot switch)
+sync_mode = "apply"
+
+# Automatically reload and apply when /etc/armamouse/config.toml,
+# ~/.config/ArmaMouse/config.toml, or ~/.config/ArmaMouse/profiles.json changes
+sync_on_config_change = true
+
+[notifications]
+# Send desktop notifications when battery drops to/below thresholds (non-charging)
+low_battery = true
+low_battery_threshold = 20
+critical_battery_threshold = 10
+# Minimum seconds between repeated low-battery alerts (0 = once per discharge cycle)
+low_battery_cooldown_secs = 900
+
+# Notify when active profile or onboard hardware slot changes
+profile_change = true
+
+# Optional notification on mouse connect / sleep / disconnect
+connection_change = false

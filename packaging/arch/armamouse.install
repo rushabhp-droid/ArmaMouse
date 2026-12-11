@@ -9,6 +9,8 @@ post_install() {
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database -q /usr/share/applications || true
     fi
+    echo "==> To enable background mouse sync and low-battery/profile notifications:"
+    echo "    systemctl --user enable --now armamouse.service"
 }
 
 post_upgrade() {
@@ -16,5 +18,10 @@ post_upgrade() {
 }
 
 post_remove() {
-    post_install
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
 }

@@ -6,7 +6,7 @@ pkgdesc='Desktop configurator for Kreo ARMA gaming mice (Wayland/X11, Iced)'
 arch=('x86_64' 'aarch64')
 url='https://kreo-tech.com/products/arma-black-ultralight-gaming-mouse'
 license=('custom')
-depends=('gcc-libs' 'glibc' 'libxkbcommon')
+depends=('gcc-libs' 'glibc' 'libnotify' 'libxkbcommon')
 makedepends=('cargo')
 optdepends=(
     'wayland: native Wayland desktop support'
@@ -48,9 +48,12 @@ package() {
     cd "$pkgname-$pkgver"
     install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
     install -Dm644 "udev/70-armamouse.rules" "$pkgdir/usr/lib/udev/rules.d/70-armamouse.rules"
+    install -Dm644 "packaging/systemd/armamouse.service" "$pkgdir/usr/lib/systemd/user/armamouse.service"
     install -Dm644 "packaging/linux/armamouse.desktop" "$pkgdir/usr/share/applications/armamouse.desktop"
     install -Dm644 "packaging/linux/armamouse.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/armamouse.png"
     install -Dm644 "packaging/linux/armamouse.png" "$pkgdir/usr/share/pixmaps/armamouse.png"
     install -Dm644 "README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -Dm644 "packaging/linux/config.example.toml" "$pkgdir/usr/share/doc/$pkgname/config.example.toml"
+    install -Dm644 "examples/config.toml" "$pkgdir/usr/share/doc/$pkgname/examples/config.toml"
+    install -Dm644 "examples/flake.nix" "$pkgdir/usr/share/doc/$pkgname/examples/flake.nix"
 }

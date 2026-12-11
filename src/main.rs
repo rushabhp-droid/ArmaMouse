@@ -1,4 +1,4 @@
-use armamouse::{config, devices, macros, profile, sensor, transport};
+use armamouse::{config, devices, macros, profile, sensor, service, transport};
 use config::{AppConfig, StartPage};
 use devices::Device;
 use iced::{Element, Size, Subscription, Task, Theme, theme};
@@ -11,6 +11,7 @@ mod views;
 
 enum CliAction {
     RunGui,
+    RunDaemon,
     ListDevices,
     PrintDefaultConfig,
     Help,
@@ -22,6 +23,7 @@ fn parse_cli() -> Result<(CliAction, Option<PathBuf>), Box<dyn std::error::Error
     let mut config_path = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--daemon" => action = CliAction::RunDaemon,
             "--devices" => action = CliAction::ListDevices,
             "--print-default-config" => action = CliAction::PrintDefaultConfig,
             "--help" | "-h" => action = CliAction::Help,
@@ -38,6 +40,7 @@ fn parse_cli() -> Result<(CliAction, Option<PathBuf>), Box<dyn std::error::Error
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (action, config_path) = parse_cli()?;
     match action {
+        CliAction::RunDaemon => service::run_daemon(config_path.as_deref())?,
         CliAction::ListDevices => {
             let devices = devices::discover()?;
             if devices.is_empty() {
@@ -49,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         CliAction::PrintDefaultConfig => print!("{}", config::default_config_toml()),
         CliAction::Help => println!(
-            "armamouse [--devices] [--config <path>] [--print-default-config]\nLaunch the desktop app, list detected ARMA control interfaces, or print a default config.toml."
+            "armamouse [--daemon] [--devices] [--config <path>] [--print-default-config]\nLaunch the desktop app, run the background sync & notification daemon, list interfaces, or print default config.toml."
         ),
         CliAction::RunGui => {
             let (config, config_error) = AppConfig::load(config_path.as_deref());

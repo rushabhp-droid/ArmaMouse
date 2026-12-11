@@ -61,16 +61,22 @@
 
           postInstall = ''
             install -Dm644 udev/70-armamouse.rules "$out/lib/udev/rules.d/70-armamouse.rules"
+            install -Dm644 packaging/systemd/armamouse.service "$out/lib/systemd/user/armamouse.service"
+            substituteInPlace "$out/lib/systemd/user/armamouse.service" \
+              --replace-fail "/usr/bin/armamouse" "$out/bin/armamouse"
             install -Dm644 packaging/linux/armamouse.desktop "$out/share/applications/armamouse.desktop"
             install -Dm644 packaging/linux/armamouse.png "$out/share/icons/hicolor/256x256/apps/armamouse.png"
             install -Dm644 packaging/linux/armamouse.png "$out/share/pixmaps/armamouse.png"
             install -Dm644 README.md "$out/share/doc/armamouse/README.md"
             install -Dm644 packaging/linux/config.example.toml "$out/share/doc/armamouse/config.example.toml"
+            install -Dm644 examples/config.toml "$out/share/doc/armamouse/examples/config.toml"
+            install -Dm644 examples/flake.nix "$out/share/doc/armamouse/examples/flake.nix"
           '';
 
           postFixup = ''
             wrapProgram "$out/bin/armamouse" \
-              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath runtimeLibs}"
+              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath runtimeLibs}" \
+              --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.libnotify ]}"
           '';
 
           meta = with pkgs.lib; {
@@ -405,6 +411,74 @@
                 default = { };
                 description = "Macro editor settings and predefined sequences.";
               };
+              service = lib.mkOption {
+                type = lib.types.submodule {
+                  freeformType = tomlFormat.type;
+                  options = {
+                    poll_interval_secs = lib.mkOption {
+                      type = lib.types.nullOr lib.types.ints.positive;
+                      default = null;
+                      description = "Polling interval in seconds for the systemd background daemon.";
+                    };
+                    sync_mode = lib.mkOption {
+                      type = lib.types.nullOr (
+                        lib.types.enum [
+                          "apply"
+                          "read"
+                        ]
+                      );
+                      default = null;
+                      description = "Sync direction ('apply' writes config to mouse; 'read' captures mouse state into profiles.json).";
+                    };
+                    sync_on_config_change = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Reload and sync automatically when config.toml or profiles.json changes on disk.";
+                    };
+                  };
+                };
+                default = { };
+                description = "Background systemd sync daemon settings.";
+              };
+              notifications = lib.mkOption {
+                type = lib.types.submodule {
+                  freeformType = tomlFormat.type;
+                  options = {
+                    low_battery = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Enable low-battery desktop notifications.";
+                    };
+                    low_battery_threshold = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.ints.between 1 99);
+                      default = null;
+                      description = "Battery percentage threshold for low-battery alerts.";
+                    };
+                    critical_battery_threshold = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.ints.between 1 99);
+                      default = null;
+                      description = "Battery percentage threshold for critical-urgency alerts.";
+                    };
+                    low_battery_cooldown_secs = lib.mkOption {
+                      type = lib.types.nullOr lib.types.ints.unsigned;
+                      default = null;
+                      description = "Minimum seconds between repeated low-battery alerts (0 = once per discharge cycle).";
+                    };
+                    profile_change = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Notify when active profile or onboard hardware slot changes.";
+                    };
+                    connection_change = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Notify when mouse connects, sleeps, or disconnects.";
+                    };
+                  };
+                };
+                default = { };
+                description = "Desktop notification preferences for the background service.";
+              };
             };
           };
           stripNulls =
@@ -475,6 +549,7 @@
                 default = { };
                 description = "Declarative ArmaMouse configuration written to /etc/armamouse/config.toml.";
               };
+              service.enable = lib.mkEnableOption "ArmaMouse systemd user sync and notification service";
             };
 
             config = lib.mkIf cfg.enable {
@@ -482,6 +557,17 @@
               services.udev.packages = [ cfg.package ];
               environment.etc."armamouse/config.toml" = lib.mkIf (cleanSettings != { }) {
                 source = support.tomlFormat.generate "armamouse-config.toml" cleanSettings;
+              };
+              systemd.user.services.armamouse = lib.mkIf cfg.service.enable {
+                description = "ArmaMouse hardware sync and battery notification service";
+                wantedBy = [ "graphical-session.target" ];
+                partOf = [ "graphical-session.target" ];
+                after = [ "graphical-session.target" ];
+                serviceConfig = {
+                  ExecStart = "${lib.getExe cfg.package} --daemon";
+                  Restart = "on-failure";
+                  RestartSec = 5;
+                };
               };
             };
           };
@@ -515,12 +601,26 @@
                 default = { };
                 description = "Declarative ArmaMouse configuration written to ~/.config/ArmaMouse/config.toml.";
               };
+              service.enable = lib.mkEnableOption "ArmaMouse systemd user sync and notification service";
             };
 
             config = lib.mkIf cfg.enable {
               home.packages = [ cfg.package ];
               xdg.configFile."ArmaMouse/config.toml" = lib.mkIf (cleanSettings != { }) {
                 source = support.tomlFormat.generate "armamouse-config.toml" cleanSettings;
+              };
+              systemd.user.services.armamouse = lib.mkIf cfg.service.enable {
+                Unit = {
+                  Description = "ArmaMouse hardware sync and battery notification service";
+                  PartOf = [ "graphical-session.target" ];
+                  After = [ "graphical-session.target" ];
+                };
+                Service = {
+                  ExecStart = "${lib.getExe cfg.package} --daemon";
+                  Restart = "on-failure";
+                  RestartSec = 5;
+                };
+                Install.WantedBy = [ "graphical-session.target" ];
               };
             };
           };

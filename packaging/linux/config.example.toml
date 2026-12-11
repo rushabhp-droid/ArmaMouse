@@ -88,3 +88,18 @@ overwrite_existing = true
 #   { command = "delay", argument = "20" },
 #   { command = "release", argument = "Control" },
 # ]
+
+[service]
+# Background daemon (`armamouse --daemon` / systemd user service) settings
+poll_interval_secs = 5
+# "apply" (sync config/profiles -> mouse) | "read" (sync mouse -> profiles.json)
+sync_mode = "apply"
+sync_on_config_change = true
+
+[notifications]
+low_battery = true
+low_battery_threshold = 20
+critical_battery_threshold = 10
+low_battery_cooldown_secs = 900
+profile_change = true
+connection_change = false

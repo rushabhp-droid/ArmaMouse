@@ -122,6 +122,7 @@ cp -a \
     "$ROOT_DIR/tests" \
     "$ROOT_DIR/udev" \
     "$ROOT_DIR/packaging" \
+    "$ROOT_DIR/examples" \
     "$STAGE_SRC/${PKG_NAME}-${PKG_VER}/"
 
 tar -C "$STAGE_SRC" -czf "$TARBALL" "${PKG_NAME}-${PKG_VER}"

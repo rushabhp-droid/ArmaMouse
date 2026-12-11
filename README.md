@@ -10,6 +10,7 @@ With Rust and Cargo installed, run `cargo run --locked` from the repository root
 
 CLI flags:
 
+- `--daemon`: run the background sync and desktop notification service (`[service]` & `[notifications]` sections).
 - `--devices`: list detected ARMA control interfaces and exit.
 - `--config <path>`: load configuration from `<path>` (overrides `ARMAMOUSE_CONFIG` and default config paths).
 - `--print-default-config`: print the bundled default `config.toml` template to stdout.
@@ -27,7 +28,17 @@ Generate Linux packages using the distro build script (currently supporting Arch
 
 Supported script options: `-d`/`--distro <name>` (repeatable or comma-separated), `-a`/`--all` (default), `-l`/`--list`, `-o`/`--output-dir <dir>` (default: `./dist`), `--skip-checks` (`makepkg --nocheck`), and `-h`/`--help`.
 
-Built Arch packages are written to `dist/arch/` (install on Arch Linux / CachyOS with `sudo pacman -U dist/arch/armamouse-*.pkg.tar.zst`, which also installs `udev/70-armamouse.rules`, `armamouse.desktop`, the `armamouse` icon, `README.md`, and `config.example.toml`).
+Built Arch packages are written to `dist/arch/` (install on Arch Linux / CachyOS with `sudo pacman -U dist/arch/armamouse-*.pkg.tar.zst`, which also installs `udev/70-armamouse.rules`, `armamouse.service`, `armamouse.desktop`, the `armamouse` icon, `README.md`, and `config.example.toml`).
+
+### Systemd User Service & Notifications
+
+ArmaMouse includes a user-level systemd service (`armamouse.service` -> `armamouse --daemon`) that keeps the mouse synchronized with your config and dispatches desktop notifications (via `notify-send` / D-Bus) for low/critical battery levels and active profile or onboard slot switches:
+
+```bash
+systemctl --user enable --now armamouse.service
+```
+
+Configure polling interval, sync direction (`apply` or `read`), battery thresholds, cooldown, and notification toggles under `[service]` and `[notifications]` in `config.toml` or `programs.armamouse.settings`.
 
 ### Configuration (`config.toml`)
 
@@ -44,7 +55,7 @@ mkdir -p ~/.config/ArmaMouse
 armamouse --print-default-config > ~/.config/ArmaMouse/config.toml
 ```
 
-See [packaging/linux/config.example.toml](packaging/linux/config.example.toml) for all supported sections and keys (`[app]`, `[window]`, `[theme]`, `[profiles.1]`..`[profiles.4]`, `[gaming_preset]`, and `[macros]`).
+See [packaging/linux/config.example.toml](packaging/linux/config.example.toml) for the minimal template, or [examples/config.toml](examples/config.toml) for a complete example populating every option across `[app]`, `[window]`, `[theme]`, `[profiles.1]`..`[profiles.4]`, `[gaming_preset]`, and `[macros]`.
 
 ### NixOS / Nix Flake
 
@@ -90,7 +101,7 @@ Both `nixosModules.default` and `homeManagerModules.default` expose `programs.ar
 }
 ```
 
-On NixOS, `programs.armamouse.enable` installs the package and udev rules and writes `settings` to `/etc/armamouse/config.toml`. On Home Manager, `armamouse.homeManagerModules.default` installs the package and writes `settings` to `~/.config/ArmaMouse/config.toml`. You can also run or install the package directly (`nix run path:.` or `nix profile install path:.`), or enter a development shell with `nix develop path:.`. Note: when referencing a local Git checkout with `git+file:` or `.`, ensure new/modified files are tracked in Git (`git add`), or use `path:.`.
+On NixOS, `programs.armamouse.enable` installs the package and udev rules and writes `settings` to `/etc/armamouse/config.toml` (add `programs.armamouse.service.enable = true;` to enable the `armamouse` systemd user service). On Home Manager, `armamouse.homeManagerModules.default` installs the package, optional user service (`service.enable = true`), and writes `settings` to `~/.config/ArmaMouse/config.toml`. See [examples/flake.nix](examples/flake.nix) for a full NixOS and Home Manager configuration with every available option populated. You can also run or install the package directly (`nix run path:.` or `nix profile install path:.`), or enter a development shell with `nix develop path:.`. Note: when referencing a local Git checkout with `git+file:` or `.`, ensure new/modified files are tracked in Git (`git add`), or use `path:.`.
 
 ### Linux hidraw permissions
 

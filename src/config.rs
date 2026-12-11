@@ -479,6 +479,56 @@ impl Default for MacrosSection {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncMode {
+    #[default]
+    Apply,
+    Read,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ServiceSection {
+    pub poll_interval_secs: u64,
+    pub sync_mode: SyncMode,
+    pub sync_on_config_change: bool,
+}
+
+impl Default for ServiceSection {
+    fn default() -> Self {
+        Self {
+            poll_interval_secs: 5,
+            sync_mode: SyncMode::Apply,
+            sync_on_config_change: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NotificationsSection {
+    pub low_battery: bool,
+    pub low_battery_threshold: u8,
+    pub critical_battery_threshold: u8,
+    pub low_battery_cooldown_secs: u64,
+    pub profile_change: bool,
+    pub connection_change: bool,
+}
+
+impl Default for NotificationsSection {
+    fn default() -> Self {
+        Self {
+            low_battery: true,
+            low_battery_threshold: 20,
+            critical_battery_threshold: 10,
+            low_battery_cooldown_secs: 900,
+            profile_change: true,
+            connection_change: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AppConfig {
@@ -488,6 +538,8 @@ pub struct AppConfig {
     pub profiles: ProfilesSection,
     pub gaming_preset: ProfilePatch,
     pub macros: MacrosSection,
+    pub service: ServiceSection,
+    pub notifications: NotificationsSection,
 }
 
 impl AppConfig {
@@ -510,6 +562,21 @@ impl AppConfig {
         {
             return Err(
                 "Invalid window dimensions: require finite sizes >= min_width (400) / min_height (300)."
+                    .into(),
+            );
+        }
+
+        if self.service.poll_interval_secs == 0 {
+            return Err("service.poll_interval_secs must be at least 1.".into());
+        }
+        if !(1..=99).contains(&self.notifications.low_battery_threshold) {
+            return Err("notifications.low_battery_threshold must be between 1 and 99.".into());
+        }
+        if !(1..=self.notifications.low_battery_threshold)
+            .contains(&self.notifications.critical_battery_threshold)
+        {
+            return Err(
+                "notifications.critical_battery_threshold must be between 1 and low_battery_threshold."
                     .into(),
             );
         }
@@ -723,6 +790,20 @@ mod tests {
     }
 
     #[test]
+    fn full_example_config_parses_and_validates() {
+        let cfg = AppConfig::from_toml_str(include_str!("../examples/config.toml"))
+            .expect("examples/config.toml should parse cleanly");
+        assert!(cfg.validate().is_ok());
+        assert_eq!(cfg.app.active_profile, Some(ProfileTarget::Gaming));
+        assert_eq!(cfg.app.hardware_slot, Some(1));
+        assert!(cfg.profiles.slot_1.is_some());
+        assert!(cfg.profiles.slot_2.is_some());
+        assert!(cfg.profiles.slot_3.is_some());
+        assert!(cfg.profiles.slot_4.is_some());
+        assert_eq!(cfg.macros.sequences.len(), 2);
+    }
+
+    #[test]
     fn config_customizes_all_sections_and_applies_to_workspace() {
         let toml_src = r##"
             [app]
@@ -812,6 +893,14 @@ mod tests {
         assert!(AppConfig::from_toml_str("[gaming_preset]\nactive_stage = 7").is_err());
         assert!(AppConfig::from_toml_str("[app]\nhardware_slot = 5").is_err());
         assert!(AppConfig::from_toml_str("[window]\nwidth = 100").is_err());
+        assert!(AppConfig::from_toml_str("[service]\npoll_interval_secs = 0").is_err());
+        assert!(AppConfig::from_toml_str("[notifications]\nlow_battery_threshold = 0").is_err());
+        assert!(
+            AppConfig::from_toml_str(
+                "[notifications]\nlow_battery_threshold = 15\ncritical_battery_threshold = 20"
+            )
+            .is_err()
+        );
         assert!(AppConfig::from_toml_str("[profiles.5]\nrate_hz = 1000").is_err());
         assert!(
             AppConfig::from_toml_str("[gaming_preset]\nbuttons = { m1 = 'disabled', m6 = 'mute' }")
