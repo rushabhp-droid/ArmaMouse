@@ -65,7 +65,7 @@ Both `nixosModules.default` and `homeManagerModules.default` expose `programs.ar
 
 ```nix
 {
-  inputs.armamouse.url = "github:rushabh-droid/ArmaMouse";
+  inputs.armamouse.url = "github:rushabhp-droid/ArmaMouse";
 
   outputs = { nixpkgs, armamouse, ... }: {
     nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
